@@ -179,9 +179,12 @@ test('plugin_clean only touches its own plugin and keeps a trash copy', () => {
   const base = tmp('clean'); const dir = path.join(base, 'plugin'); const outside = path.join(base, 'keep.txt')
   try {
     scaffoldPlugin({ type: 'host', packageName: '@local/clean-test', displayName: 'Clean Test', dir, runtimeVersion: RT })
-    fs.writeFileSync(path.join(dir, 'junk.log'), 'junk'); fs.writeFileSync(path.join(dir, 'old.bak'), 'old'); fs.writeFileSync(outside, 'keep')
+    fs.mkdirSync(path.join(dir, 'lib')); fs.writeFileSync(path.join(dir, 'lib', 'orphan.mjs'), 'export const orphan = true\n'); fs.writeFileSync(path.join(dir, 'junk.log'), 'junk'); fs.writeFileSync(path.join(dir, 'old.bak'), 'old'); fs.writeFileSync(outside, 'keep')
     const scan = findCleanupCandidates(dir)
     assert.equal(scan.candidates.length, 2)
+    assert.ok(scan.unreferencedFiles.includes('lib/orphan.mjs'))
+    const cr = checkPlugin(dir, { runtimeVersion: RT })
+    assert.ok(cr.issues.some(i => i.code === 'unreferenced-file'))
     const dry = cleanPlugin(dir, { confirm: false })
     assert.equal(dry.deleted.length, 0)
     assert.ok(fs.existsSync(path.join(dir, 'junk.log')))
@@ -190,6 +193,7 @@ test('plugin_clean only touches its own plugin and keeps a trash copy', () => {
     assert.ok(!fs.existsSync(path.join(dir, 'junk.log')))
     assert.ok(fs.existsSync(outside))
     assert.ok(fs.existsSync(path.join(done.trash, 'junk.log')))
+    assert.ok(fs.existsSync(path.join(dir, 'lib', 'orphan.mjs')))
     assert.ok(done.restore)
   } finally { rm(base) }
 })
@@ -212,7 +216,7 @@ test('SKILL teaches frontend, backend, publish last and cleanup rules', () => {
 
 test('package is Host-only: no dsh.client and no client export', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.version, '0.3.0')
+  assert.equal(pkg.version, '0.3.1')
   assert.equal(Boolean(pkg.dsh && pkg.dsh.client), false)
   assert.equal(Boolean(pkg.exports && pkg.exports['./client']), false)
   assert.equal(fs.existsSync(path.join(ROOT, 'client.js')), false)

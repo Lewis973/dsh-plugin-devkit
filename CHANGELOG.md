@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+
+- plugin_check 新增未引用文件 P2 提示；plugin_clean 文本列出垃圾/重复/未引用与可回退 trash；补测试。
 ## 0.3.0
 
 - 去设置页：删 client.js、devkit/API/state，纯 Host-only，其他会话可直接调用。
