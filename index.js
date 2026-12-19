@@ -149,8 +149,8 @@ function trialTool(ctx, config) {
       const dir = await resolveDir(ctx, exec, a.directory)
       const report = checkPlugin(dir, { runtimeVersion: detectRuntimeVersion(ctx, config) || '' })
       const name = report.summary?.title || report.summary?.name || 'target'
-      const prompt = ['请用虚拟 DSH 验证这个 DSH 插件（不要改用户 profile）：', '1. virtual_dsh action=start，package 用 ' + JSON.stringify(dir) + '。', '2. virtual_dsh logs 确认 problems 为空、无 slot crash。', '3. 打开设置 → ' + name + ' 查看页面可打开、按钮可用。', '4. 截图并记录结果。', '5. virtual_dsh action=stop。'].join('\n')
-      return { ok: true, dir, prompt, checklist: ['加载 problems 为空', '日志无 slot crash', '设置页可打开可操作', '已保存 UI 截图', '已 stop 虚拟 DSH'], counts: report.counts }
+      const prompt = ['请用虚拟 DSH 验证这个 DSH 插件（不要改用户 profile）：', '1. virtual_dsh action=start，package 用 ' + JSON.stringify(dir) + '。', '2. virtual_dsh logs 确认 problems 为空、无 slot crash。', '3. 如果插件有 UI，找到它注册的 slot / 面板；Host-only 插件跳过此步。', '4. 调它注册的工具或 skill，确认返回符合预期。', '5. 截图并记录结果。', '6. virtual_dsh action=stop。'].join('\n')
+      return { ok: true, dir, prompt, checklist: ['加载 problems 为空', '日志无 slot crash', '有 UI 时对应入口可打开', '工具或 skill 按预期工作', '已保存验证记录', '已 stop 虚拟 DSH'], counts: report.counts }
     },
   }
 }
@@ -160,7 +160,7 @@ function cleanTool(ctx, config) {
     name: PLUGIN_CLEAN_TOOL,
     description: 'Clean only this plugin directory: dry-run lists junk files (log/tmp/bak/orig/rej/swp/~, .DS_Store, Thumbs.db) and duplicate files. confirm:true moves junk files to a trash folder and returns the restore path. Never touches other plugins or unrelated files.',
     parameters: { type: 'object', properties: { directory: { type: 'string', description: 'Plugin directory (default: session cwd)' }, confirm: { type: 'boolean', description: 'false/omitted = dry-run; true = actually move junk files to trash' } }, additionalProperties: false },
-    output: { schema: { type: 'object', description: 'cleanup candidates, duplicate groups, deleted, trash path, restore' }, render: (_args, value) => [{ type: 'text', text: 'plugin_clean: ' + (value.confirmed ? '已确认' : 'dry-run') + ' · junk candidates ' + value.candidates.length + ' · duplicate groups ' + value.duplicateGroups.length + (value.deleted?.length ? '\ndeleted: ' + value.deleted.join(', ') : '') + (value.trash ? '\ntrash: ' + value.trash : '') }] },
+    output: { schema: { type: 'object', description: 'cleanup candidates, duplicate groups, deleted, trash path, restore' }, render: (_args, value) => [{ type: 'text', text: 'plugin_clean: ' + (value.confirmed ? '已确认' : 'dry-run') + ' · junk candidates ' + value.candidates.length + ' · duplicate groups ' + value.duplicateGroups.length + ' · unreferenced ' + (value.unreferencedFiles ? value.unreferencedFiles.length : 0) + (value.deleted?.length ? '\ndeleted: ' + value.deleted.join(', ') : '') + (value.trash ? '\ntrash: ' + value.trash : '') }] },
     async execute(args, exec) {
       const a = args && typeof args === 'object' ? args : {}
       return cleanPlugin(await resolveDir(ctx, exec, a.directory), { confirm: a.confirm === true })
