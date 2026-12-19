@@ -1,27 +1,25 @@
 {
   "name": "dsh-plugin-devkit",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "DSH 插件开发助手（dsh-plugin-devkit）：插件开发 skill、只读 plugin_check、脚手架、界面风格工作台、虚拟 DSH 试装与打包检查。",
+  "description": "DSH 插件开发助手（Host-only）：dsh-plugin-dev 教学 skill 与 plugin_check / plugin_scaffold / plugin_pack / plugin_trial / plugin_clean 工具；无设置页。",
   "icon": "icon.svg",
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },
   "scripts": {
     "test": "node --test test.mjs",
-    "check": "node --check index.js && node --check client.js"
+    "check": "node --check index.js"
   },
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
-    "client.js",
     "lib",
     "cordis.patch.yml",
     "skills",
@@ -34,13 +32,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-locale"
-      ]
     }
   }
 }

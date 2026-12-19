@@ -1,73 +1,55 @@
 # DSH 插件开发助手（dsh-plugin-dev）
 
-写、改、审查、安装、调试、打包或发布 DeepSeek Harness（DSH）插件 / bundle 时先读这个 skill。它给流程、入口和检查清单；API 细节以 `dsh-doc` 的 reference 为准（用 skill 工具加载 dsh-doc 后按文件名读）。
+写、改、审查、安装、调试、打包、清理或发布 DeepSeek Harness（DSH）插件 / bundle 时先读这个 skill。它教其他会话做插件的**前端 + 后端**，并给出可直接调用的工具。API 细节以 `dsh-doc` 的 reference 为准（用 skill 工具加载 dsh-doc 后按文件名读）。
 
-## 什么时候读 dsh-doc 的哪份 reference
+## 可直接调用的 5 个工具（不用设置页）
 
-- 安装 / 调试流程、plugin_manager → `references/plugin-development.md`
-- package.json 的 dsh manifest、bundle patch、locale、icon → `references/host-plugin.md`
-- Web UI（slots、React 组件、client manifest）→ `references/ui-plugin.md`
-- engines.dsh 版本范围 → `references/dsh-version.md`
-- 写工具 / 工具 schema → `references/tool-design.md`
-- 配置与凭据、configEditor → `references/configuration.md`
-- 验证页面 / 面板 → `references/verification.md`
-- 用户操作与 Agent 工具共用入口 → `references/user-actions.md`
-- 改 agent preset → `references/compositions.md`
-- 升级 / 兼容 → `references/upgrading.md`
-- 图标 / 素材 → `references/artwork.md`
-- 找安装版本的源码与文档 → `references/locate-docs.md`
-- @deepseek-ai 包清单 → `references/packages.md`
-- 扩展点怎么选 → `references/practices.md`
+- `plugin_check`：只读体检 manifest / bundle patch / exports / engines.dsh / dsh.client / locale / icon / README / 测试，返回 P0/P1/P2 + 文件路径 + 修复建议 + 重复文件提示。
+- `plugin_scaffold`：新建仅宿主 / 带界面 / 完整 / 配置模板，填包名、目录、显示名；不覆盖已有文件；可选 style（system / minimal / claude / ins）。
+- `plugin_pack`：打包检查 + 可回退步骤；`build:true` 生成 `.tgz`。
+- `plugin_trial`：生成 virtual_dsh 试装 prompt + checklist。
+- `plugin_clean`：只清自己插件的废文件；默认 dry-run，`confirm:true` 才移入 trash，可回退；不碰其他插件。
 
-## 工作流
+## 教其他会话写 DSH 插件（前端 + 后端）
 
-1. 先读 dsh-doc 的 plugin-development / host-plugin / ui-plugin 和当前 DSH API（cordis_inspect）。
-2. 选类型：Host-only、Client UI、完整 bundle、配置型 bundle（纯 cordis.patch.yml，无 Host/Client 入口）。
-3. 写代码并做最小测试（node --test）。
-4. 调 `plugin_check` 工具（只读）：检查当前目录的 manifest、bundle patch、exports、engines.dsh、dsh.client、locale、icon、README、测试，按 P0/P1/P2 返回文件路径与修复建议。
-5. 用虚拟 DSH（virtual_dsh）或隔离 profile 试装：看 logs、problems 为空、设置页可打开；不要改用户 profile。
-6. 打包前看版本号、npm pack/tgz 文件清单、manifest、README、changelog，并保留旧 tgz 以便回退。
+- **前端（用户看得见）**：读 dsh-doc 的 `ui-plugin.md` + `practices.md`。用官方 `ctx.slots`、宿主 React 和 `--dsw-*` theme tokens，用 `ctx.locale` 做文案；不 import 内部 UI 包。
+  - 语言：可见文案用用户能看懂的语言（默认中文），不堆英文术语，必要才括号解释。
+  - 只留核心：默认显示当前插件 → 检查结果 → 主操作；新建/风格/试装/打包等次要入口折叠，点击再展开。
+  - 排版：一行 ≤65 字，留白 4/8，一个区域一个主按钮，不全屏卡片，不渐变文字，不用小标签眉题；明暗都看；质量自检看对比度、焦点、点击区、窄屏、空/错态、减少动效。
+  - 灵感可来自任何优质开源设计（anthropics/skills、emilkowalski/skills、pbakaus/impeccable、Nutlope/hallmark 等），吸收原则、注明来源，不照抄。
+- **后端（用户看不见）**：读 `plugin-development.md`、`host-plugin.md`、`tool-design.md`、`configuration.md`、`verification.md`。用 Host 工具/Config/Service 的官方 API（`cordis_inspect` 当可用）；注册绑在 `ctx.effect`，可选服务用 `ctx.inject`，不要顶层 await。
+- **类型选择**：Host-only / Client UI / 完整 bundle / 配置型 bundle；先 `plugin_scaffold` 建脚手架，再 `plugin_check` → `node --test` → virtual_dsh (`plugin_trial`) → `plugin_pack`。
 
-也可以打开 设置 → 插件开发（本插件的工作台）：状态摘要、plugin_check 结果、新建插件、界面风格、虚拟 DSH 试装指引、打包与发布。
+## 精简与合并（写任何插件都照做）
 
-## 选类型
+- 相似的东西合并：能一个模块就不拆两个；重复的 skill / 工具 / 代码 / 文件合成一处，单一来源。
+- 写完后删除自己插件的冗余和废文件；只清自己插件目录，不碰别的插件；清理前 dry-run，删后给出可回退的 trash 路径（`plugin_clean`）。
+- 少写说明，多留白；别为假想需求加抽象、选项、包装。
+- GitHub 上所有优质开源内容都可以参考（dsh-doc、anthropics/skills、mattpocock/skills、obra/superpowers 等）；不要固执在一个地方，注明来源，不照抄。
 
-1. **Host-only**：dsh.bundle.patch + index.js（export const name、export function apply(ctx, config)）。没有 UI。
-2. **Client UI**：再加 dsh.client（platform: "web"、inject）+ client.js（exports 里加 ./client）。
-3. **完整 bundle**：Host + Client + locale/zh.json / locale/en.json + icon.svg + README（可选 docs）。
-4. **配置型 bundle**：只有 dsh.bundle.patch + cordis.patch.yml + locale + icon + README，例如给 @deepseek-ai/dsh-mcp-client 填配置。
+## 最后一步：发布（自动做）
 
-## 关键约束与常见坑
+- 插件验证完后，最后一步自动：更新版本 / CHANGELOG → 提交 GitHub → 建 Release 并附上 tgz（tag 与 `package.json` 版本一致）→ 向 DSH 插件市场提交收录 PR（`data/plugins/<owner>__<repo>.yml`，写对 url/name/category/en 描述/tarball）。
+- 这些规则既要教其他会话，也要自己照做（dogfood）。
 
-- 不要手写 profile 的 package.json / cordis.patch.yml；用 plugin_manager 的 action: install_bundle，target 传绝对路径的包目录（或 tgz）。
-- engines.dsh 用当前运行版本作下界并带 prerelease 后缀，例如 "^0.3.0-rc.2"；空 / 非法 / workspace: 会拒绝所有版本。
-- 注册要绑在 context 生命周期上：ctx.effect(() => dispose)；可选层用 ctx.inject(['service'], child => ...)。不要在 apply 顶层 await 服务。
-- Host 入口：export const name / apply(ctx, config)。Client 入口：exports["./client"] → client.js，dsh.client.platform 为 web。
-- Client 只能用宿主 React 与 ctx.slots；不要 require @deepseek-ai/dsh-client-ui-primitives 或任何 Harness Client 包。样式只用 --dsw-alias-* 主题 token，不要改 DSH 全局主题。
-- Client 文本走 ctx.locale；slot 注册用 ctx.slots.inject(slot, () => ctx.slots.register(...))。
-- cordis.patch.yml 的 insert 行要有 id；非配置型 bundle 的 name 要和 package name 一致。
-- locale/zh.json 与 locale/en.json 要有 meta.title / meta.description；icon 用 icon.svg 且在 exports["./icon"]。
-- package.json files 要包含 index.js / client.js / cordis.patch.yml / locale / icon.svg / README.md 等运行必需文件。
-- 改行为就测：node --test + 用 module hook 打桩宿主依赖；再在虚拟 DSH 里验证。
-- 打包检查（本插件工作台）：检查 version、npm pack/tgz 文件清单、manifest、README、CHANGELOG，并给出可回退步骤。
+## 读哪份 dsh-doc 参考
 
-## 界面文案与精简（写进插件本身）
+- 安装/调试 `references/plugin-development.md`；manifest/Host API `references/host-plugin.md`；UI `references/ui-plugin.md`；版本 `references/dsh-version.md`；工具 `references/tool-design.md`；配置 `references/configuration.md`；验证 `references/verification.md`。
+- 还有 `user-actions.md`、`compositions.md`、`upgrading.md`、`artwork.md`、`locate-docs.md`、`packages.md`、`practices.md`。
 
-- 设置页/插件页面用用户能看懂的语言，默认中文；不堆英文术语，必要英文加中文解释。
-- 默认只留核心（当前插件、检查结果、主操作）；新建/风格/试装/打包等入口折叠，点击再展开。
-- 删冗长说明，正文一行 ≤65 字，留白 4/8，一个区域一个主按钮，不堆卡片。
-- 明暗主题各看一遍；质量自检看对比度、焦点、点击区、窄屏、空/错态、减少动效。
-- 参考 GitHub Primer Navigation「clarity and simplicity」，不照抄。
+## 常见坑
+
+- 不要手改 profile 的 package.json / cordis.patch.yml：用 `plugin_manager` 的 `install_bundle`。
+- `engines.dsh` 用当前运行版本作下界并带 prerelease，例如 `^0.3.0-rc.2`。
+- 有 `dsh.client` 才加 `client.js` 和 `exports["./client"]`；`dsh.client.platform` 为 web。
+- locale 要 `meta.title` / `meta.description`；icon 在 `exports["./icon"]`；`files` 包含运行必需文件。
+- 改行为就 `node --test`，再在虚拟 DSH 里确认 problems 为空。
 
 ## 检查清单
 
-- [ ] 独立目录，不放进别的插件目录里
-- [ ] package.json：name / version / type: module / exports / files / dsh.bundle.patch / engines.dsh
-- [ ] cordis.patch.yml insert id 与 name 对得上
-- [ ] index.js 导出 name / apply(ctx, config)
-- [ ] 有 UI 才加 dsh.client 与 client.js（./client export）
-- [ ] locale/zh.json、locale/en.json 的 meta.title / meta.description
-- [ ] icon.svg
-- [ ] README：做什么、怎么装、配置、限制
-- [ ] 测试通过；plugin_check 无 P0；虚拟 DSH 加载 problems:[]，skill / 工具确实出现
-- [ ] 用 plugin_manager 安装，不直接改 profile 文件
+- [ ] plugin_scaffold 建好（或已有独立目录）
+- [ ] 前后端按上述规则写，文案中文、核心优先、精简合并
+- [ ] `node --test` 通过；`plugin_check` 无 P0/P1
+- [ ] 虚拟 DSH `problems: []`
+- [ ] `plugin_pack` 检查 + tgz；`plugin_clean` 清完只动自己
+- [ ] 最后一步：GitHub 提交 + Release tgz + 插件市场条目录入

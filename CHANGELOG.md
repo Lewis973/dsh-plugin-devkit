@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- 去设置页：删 client.js、devkit/API/state，纯 Host-only，其他会话可直接调用。
+- 新工具 plugin_scaffold / plugin_pack / plugin_trial / plugin_clean；plugin_check 增加重复文件提示。
+- SKILL 教其他会话做插件前后端、GitHub 优质内容任意参考、最后一步自动提交 GitHub+市场、完稿只清自己插件废文件。
+- 合并: style→scaffold, pack→check；lib 仅 2 个模块。
+
 ## 0.2.4
 
 - 合并同类：lib/files.mjs → lib/check.mjs，lib/api.mjs → lib/devkit.mjs，ui-guidelines.md → SKILL.md；模块与重复说明更少。

@@ -1,24 +1,38 @@
-# dsh-plugin-devkit — DSH 插件开发助手
+# dsh-plugin-devkit — DSH 插件开发助手（Host-only）
 
-v0.2.4 · Host + Client。写 DSH 插件时的工具包。
+v0.3.0 · 不装设置页。任何会话可以直接加载这个 skill、调用 5 个工具。
 
-## 功能
+## 能做什么
 
-- **`dsh-plugin-dev` skill**：whenToUse + 触发词，含 dsh-doc 参考速查、工作流、常见坑和界面文案规范。
-- **`plugin_check` 只读工具**：检查 manifest、bundle patch、exports、engines.dsh、dsh.client、locale、icon、README、测试，返回 P0/P1/P2 + 文件路径 + 修复建议。
-- **设置 → 插件开发**：中文精简工作台，默认显示当前插件、检查结果、重新检查；新建插件、界面风格、试装、打包折叠入口，点击展开。
-- **四种脚手架**：仅宿主、带界面的插件、完整模板、配置模板；询问包名/目录/显示名，不覆盖已有文件。
-- **打包与试装**：打包检查、可回退步骤、纯 Node 生成 tgz；生成 virtual_dsh 试装 prompt + checklist。
-- **界面风格**：4 预设、深浅、密度、强调色、实时预览；只改本插件界面，不改 DSH 全局主题。
+- **教**：`dsh-plugin-dev` skill 教其他会话从设计、前端、后端、验证到发布怎么做 DSH 插件；也说明何时读 dsh-doc 的哪份 reference。
+- **检查**：`plugin_check` 只读体检，返回 P0/P1/P2、文件路径、修复建议、重复文件提示。
+- **新建**：`plugin_scaffold` 生成仅宿主 / 带界面 / 完整 / 配置模板，不覆盖已有文件。
+- **打包**：`plugin_pack` 检查 manifest/README/CHANGELOG/文件清单，可生成 tgz + 回退步骤。
+- **试装**：`plugin_trial` 生成虚拟 DSH 试装 prompt + 验收 checklist。
+- **清理**：`plugin_clean` 只清自己插件的垃圾与重复提示；默认 dry-run，confirm 后才移入 trash，可回退。
 
-## 安装与使用
+## 安装
 
-`plugin_manager action=install_bundle target=<本目录或 tgz>`。兼容 `engines.dsh: ^0.3.0-rc.2`。装后到 设置 → 插件开发。
+`plugin_manager action=install_bundle target=<本目录或 tgz>`。装后任何会话都能用，不需要设置页。兼容 `engines.dsh: ^0.3.0-rc.2`。
+
+## 写入其他插件时照做的规则
+
+- 前端：用官方 `ctx.slots` / 宿主 React / `--dsw-*` tokens / `ctx.locale`；中文可懂、核心优先、次要入口折叠、少说明、留白 4/8、一个主按钮。
+- 后端：用 Host 工具/Config/Service 官方 API，注册绑在 `ctx.effect`，可选服务用 `ctx.inject`，不要顶层 await。
+- 合并精简：相似 skill/工具/代码/文件合并为一处；删冗余废文件；只清自己插件。参考 GitHub 上任意优质开源内容（anthropics/skills、mattpocock/skills、obra/superpowers 等），注明来源、不照抄。
+
+## 使用
+
+在会话里直接加载 `dsh-plugin-dev` skill，或调用任一工具；不需要打开任何设置页。
+
+## 最后一步（自动做）
+
+验证完 → 更新版本/CHANGELOG → 提交 GitHub → 建 Release 并附 tgz → 提插件市场 PR（`data/plugins/<owner>__<repo>.yml`）。这一步也写进了 skill，教别人照做。
 
 ## 验证
 
-`node --test test.mjs`（15 项）；本仓库 `plugin_check` 应为 clean（P0/P1/P2 0）；虚拟 DSH 加载 problems 为空、设置页可打开。
+`node --test test.mjs`；本仓库 `plugin_check` clean；在虚拟 DSH 按 `plugin_trial` 的 checklist 跑一遍。
 
-## 边界与限制
+## 边界
 
-只做 DSH 插件开发专用能力；不复制 ux-boost 的通用功能，不注册 skill_find，不改 ux-boost。状态只写 `$DSH_HOME/storages/dsh-plugin-devkit/`。plugin_check 是静态轻量扫描（不是完整 YAML/真实加载）；tgz 用纯 Node USTAR+gzip，不跑 npm lifecycle；试装仅生成指令；发布仅给 checklist。无第三方依赖。
+只做 DSH 插件开发专用能力；不改 ux-boost、不复制通用 UX、不注册 skill_find；只写自己插件/clean 自己的文件；无第三方依赖。

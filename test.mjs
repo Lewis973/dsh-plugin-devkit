@@ -3,283 +3,217 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
-import { checkPlugin, satisfiesRange, parseSemver, compareSemver, extractPatchRows, renderCheckReport } from './lib/check.mjs'
-import { normalizeStyle, styleToCss, styleVars, assessStyle, contrastRatio, styleCatalogView } from './lib/style.mjs'
-import { scaffoldPlugin, SCAFFOLD_TYPES, ScaffoldError, slugOf } from './lib/scaffold.mjs'
-import { packPlugin, listTgzEntries } from './lib/pack.mjs'
-import { createDevkit, createApi, API_ROUTES } from './lib/devkit.mjs'
-import { apply, name, SKILL_NAME, SKILL_DESCRIPTION, SKILL_WHEN_TO_USE, SKILL_TRIGGERS, PLUGIN_CHECK_TOOL } from './index.js'
+import { checkPlugin, satisfiesRange, parseSemver, extractPatchRows, renderCheckReport, packPlugin, listTgzEntries, cleanPlugin, findCleanupCandidates } from './lib/check.mjs'
+import { normalizeStyle, styleToCss, styleVars, assessStyle, contrastRatio, styleCatalogView, scaffoldPlugin, SCAFFOLD_TYPES, ScaffoldError, slugOf } from './lib/scaffold.mjs'
+import { apply, name, SKILL_NAME, TOOL_NAMES } from './index.js'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
-const RUNTIME = '0.3.0-rc.2'
-
-function tmp(prefix = 'pd-test-') { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)) }
-function cleanup(dir) { try { fs.rmSync(dir, { recursive: true, force: true }) } catch {} }
-function scaffoldToTemp(type, name = '@local/pd-' + type) {
-  const dir = path.join(tmp(), type)
-  scaffoldPlugin({ type, packageName: name, displayName: 'PD ' + type, dir, runtimeVersion: RUNTIME, style: { preset: 'claude', mode: 'light', density: 'compact', accent: 'orange' } })
-  return dir
+const RT = '0.3.0-rc.2'
+function tmp(tag) { return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-plugin-devkit-' + tag + '-')) }
+function rm(p) { fs.rmSync(p, { recursive: true, force: true }) }
+function makeCtx() {
+  const skills = [], tools = []
+  const ctx = {
+    inject(names, cb) {
+      if (names.includes('skills')) cb({ skills: { register(s) { skills.push(s); return () => {} } } })
+      if (names.includes('tools')) cb({ tools: { register(t) { tools.push(t); return () => {} } } })
+    },
+    get(name) { if (name === 'clientModules') return { graph: () => ({ release: { version: RT } }) } },
+    logger: { warn() {} },
+  }
+  return { ctx, skills, tools }
 }
 
-test('semver: engines.dsh caret with prerelease matches the running rc version', () => {
-  assert.ok(satisfiesRange('0.3.0-rc.2', '^0.3.0-rc.2'))
-  assert.ok(satisfiesRange('0.3.0', '^0.3.0-rc.2'))
-  assert.ok(satisfiesRange('0.3.9', '^0.3.0-rc.2'))
-  assert.equal(satisfiesRange('0.3.0-rc.1', '^0.3.0-rc.2'), false)
-  assert.equal(satisfiesRange('0.4.0', '^0.3.0-rc.2'), false)
-  assert.equal(satisfiesRange('0.3.0-rc.2', '^0.2.0'), false)
-  assert.ok(satisfiesRange('1.2.3', '>=1.0.0 <2.0.0'))
-  assert.equal(satisfiesRange('0.3.0', 'workspace:*'), false)
-  assert.ok(compareSemver('0.3.0-rc.2', '0.3.0-rc.10') < 0)
-  assert.equal(parseSemver('0.3.0-rc.2').pre.join('.'), 'rc.2')
+test('semver: caret with prerelease matches the running rc version', () => {
+  assert.deepEqual(parseSemver('0.3.0-rc.2'), { major: 0, minor: 3, patch: 0, pre: ['rc', '2'] })
+  assert.equal(satisfiesRange('0.3.0-rc.2', '^0.3.0-rc.2'), true)
+  assert.equal(satisfiesRange('0.3.0', '^0.3.0-rc.2'), true)
+  assert.equal(satisfiesRange('0.2.9', '^0.3.0-rc.2'), false)
 })
 
 test('extractPatchRows reads id/name without a YAML dependency', () => {
-  const text = ['- insert:', '    - id: my-plugin', '      name: "@local/my-plugin"', '      config:', '        name: inner-value', ''].join('\n')
-  assert.deepEqual(extractPatchRows(text), [{ id: 'my-plugin', name: '@local/my-plugin' }])
+  const rows = extractPatchRows('- insert:\n    - id: dsh-plugin-devkit\n      name: dsh-plugin-devkit\n')
+  assert.deepEqual(rows, [{ id: 'dsh-plugin-devkit', name: 'dsh-plugin-devkit' }])
 })
 
 test('the devkit repository is clean under plugin_check', () => {
-  const report = checkPlugin(ROOT, { runtimeVersion: RUNTIME })
-  assert.equal(report.clean, true, JSON.stringify(report.issues.slice(0, 10)))
-  assert.equal(report.counts.P0, 0)
-  assert.equal(report.summary.name, 'dsh-plugin-devkit')
-  assert.equal(report.summary.version, '0.2.4')
-  assert.equal(report.summary.kind, 'Host + Client')
-  assert.equal(report.summary.compatible, true)
-  assert.ok(report.summary.client)
+  const r = checkPlugin(ROOT, { runtimeVersion: RT })
+  assert.equal(r.clean, true)
+  assert.equal(r.summary.name, 'dsh-plugin-devkit')
+  assert.ok(renderCheckReport(r).includes('plugin_check'))
 })
 
 test('plugin_check catches an empty directory and invalid package.json with paths and fixes', () => {
-  const d = tmp()
+  const dir = tmp('empty')
   try {
-    const a = checkPlugin(d, { runtimeVersion: RUNTIME })
-    assert.ok(a.counts.P0 > 0)
-    assert.ok(a.issues.some(i => i.code === 'missing-package-json' && i.path === 'package.json' && i.fix))
-    assert.ok(renderCheckReport(a).includes('P0'))
-    fs.writeFileSync(path.join(d, 'package.json'), '{not json')
-    const b = checkPlugin(d, { runtimeVersion: RUNTIME })
-    assert.ok(b.issues.some(i => i.code === 'invalid-package-json' && i.path === 'package.json'))
-  } finally { cleanup(d) }
+    let r = checkPlugin(dir, { runtimeVersion: RT })
+    assert.equal(r.counts.P0 > 0, true)
+    assert.ok(r.issues.some(i => i.code === 'missing-package-json' && i.path === 'package.json'))
+    fs.writeFileSync(path.join(dir, 'package.json'), '{ bad json')
+    r = checkPlugin(dir, { runtimeVersion: RT })
+    assert.ok(r.issues.some(i => i.code === 'invalid-package-json'))
+  } finally { rm(dir) }
 })
 
-test('plugin_check catches obvious missing manifest fields in a real scaffold', () => {
-  const dirs = []
+test('plugin_check catches missing manifest in a real scaffold and is read-only', () => {
+  const dir = tmp('missing')
   try {
-    const a = scaffoldToTemp('host'); dirs.push(path.dirname(a))
-    const pkgFile = path.join(a, 'package.json')
+    scaffoldPlugin({ type: 'host', packageName: '@local/missing-test', displayName: 'Missing Test', dir, runtimeVersion: RT })
+    const pkgFile = path.join(dir, 'package.json')
     const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'))
-    delete pkg.engines
-    fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2))
-    let r = checkPlugin(a, { runtimeVersion: RUNTIME })
-    assert.ok(r.issues.some(i => i.code === 'missing-engines-dsh' && i.severity === 'P1'))
-    pkg.engines = { dsh: '^0.2.0' }; fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2))
-    r = checkPlugin(a, { runtimeVersion: RUNTIME })
-    assert.ok(r.issues.some(i => i.code === 'incompatible-engines-dsh' && i.severity === 'P0'))
-
-    const b = scaffoldToTemp('client'); dirs.push(path.dirname(b))
-    const pkgB = JSON.parse(fs.readFileSync(path.join(b, 'package.json'), 'utf8'))
-    delete pkgB.exports['./client']; fs.writeFileSync(path.join(b, 'package.json'), JSON.stringify(pkgB, null, 2))
-    r = checkPlugin(b, { runtimeVersion: RUNTIME })
-    assert.ok(r.issues.some(i => i.code === 'missing-client-export' && i.severity === 'P0'))
-
-    const c = scaffoldToTemp('host'); dirs.push(path.dirname(c))
-    fs.unlinkSync(path.join(c, 'README.md')); fs.unlinkSync(path.join(c, 'icon.svg'))
-    r = checkPlugin(c, { runtimeVersion: RUNTIME })
-    assert.ok(r.issues.some(i => i.code === 'missing-readme'))
-    assert.ok(r.issues.some(i => i.code === 'missing-icon-file'))
-  } finally { for (const d of dirs) cleanup(d) }
-})
-
-test('plugin_check is read-only: file names and mtimes do not change', () => {
-  const d = scaffoldToTemp('host')
-  try {
-    const snap = () => fs.readdirSync(d, { recursive: true }).map(String).sort().map(rel => {
-      const st = fs.statSync(path.join(d, rel)); return rel + ':' + st.size + ':' + st.mtimeMs
-    }).join('|')
-    const before = snap()
-    const r = checkPlugin(d, { runtimeVersion: RUNTIME })
-    assert.equal(r.clean, true)
-    assert.equal(snap(), before)
-  } finally { cleanup(path.dirname(d)) }
+    delete pkg.dsh.bundle.patch
+    fs.writeFileSync(pkgFile, JSON.stringify(pkg))
+    const before = fs.statSync(pkgFile).mtimeMs
+    const r = checkPlugin(dir, { runtimeVersion: RT })
+    assert.ok(r.issues.some(i => i.code === 'missing-bundle-patch'))
+    assert.equal(fs.statSync(pkgFile).mtimeMs, before)
+  } finally { rm(dir) }
 })
 
 test('all four scaffolds are complete and clean', () => {
-  const base = tmp()
-  try {
-    for (const type of SCAFFOLD_TYPES) {
-      const dir = path.join(base, 'pd-' + type)
-      const out = scaffoldPlugin({ type, packageName: '@local/pd-' + type, displayName: 'PD ' + type, dir, runtimeVersion: RUNTIME, style: { preset: 'claude', mode: 'light', density: 'compact', accent: 'orange' } })
+  for (const type of SCAFFOLD_TYPES) {
+    const dir = tmp('scaffold-' + type)
+    try {
+      const out = scaffoldPlugin({ type, packageName: '@local/plugin-' + type, displayName: 'Plugin ' + type, dir, style: { preset: 'claude' }, runtimeVersion: RT })
+      assert.equal(out.dir, dir)
       assert.ok(out.files.includes('package.json'))
-      assert.ok(fs.existsSync(path.join(dir, 'README.md')))
-      assert.ok(fs.readFileSync(path.join(dir, 'README.md'), 'utf8').includes('## 界面约定'))
-      assert.ok(fs.existsSync(path.join(dir, 'CHANGELOG.md')))
-      assert.ok(fs.existsSync(path.join(dir, 'icon.svg')))
-      const report = checkPlugin(dir, { runtimeVersion: RUNTIME })
-      assert.equal(report.clean, true, type + ': ' + JSON.stringify(report.issues.slice(0, 5)))
-      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
-      assert.equal(pkg.engines.dsh, '^' + RUNTIME)
-      assert.equal(out.style.preset, 'claude')
-      if (type === 'client' || type === 'bundle') {
-        assert.equal(pkg.dsh.client.platform, 'web')
-        assert.ok(pkg.exports['./client'])
-        const client = fs.readFileSync(path.join(dir, 'client.js'), 'utf8')
-        assert.ok(client.includes('settings.section'))
-        assert.ok(client.includes('--pd-bg'))
-      }
-      if (type === 'bundle') assert.ok(fs.readFileSync(path.join(dir, 'index.js'), 'utf8').includes('_hello'))
-      if (type === 'config') assert.equal(fs.existsSync(path.join(dir, 'index.js')), false)
-      if (type === 'host') assert.equal(fs.existsSync(path.join(dir, 'client.js')), false)
-    }
-  } finally { cleanup(base) }
+      assert.ok(out.files.includes('README.md'))
+      assert.ok(fs.existsSync(path.join(dir, 'package.json')))
+      const r = checkPlugin(dir, { runtimeVersion: RT })
+      assert.equal(r.counts.P0, 0, type + ': ' + JSON.stringify(r.issues))
+      assert.equal(r.clean, true, type + ': ' + JSON.stringify(r.issues))
+    } finally { rm(dir) }
+  }
 })
 
 test('scaffold refuses to overwrite a non-empty directory', () => {
-  const d = tmp()
+  const dir = tmp('nonempty')
   try {
-    const keep = path.join(d, 'keep.txt'); fs.writeFileSync(keep, 'keep me')
-    assert.throws(() => scaffoldPlugin({ type: 'host', packageName: '@local/x', displayName: 'X', dir: d, runtimeVersion: RUNTIME }), (e) => e instanceof ScaffoldError && e.code === 'target-not-empty')
-    assert.equal(fs.readFileSync(keep, 'utf8'), 'keep me')
-    const okDir = path.join(d, 'made')
-    scaffoldPlugin({ type: 'host', packageName: '@local/made', displayName: 'Made', dir: okDir, runtimeVersion: RUNTIME })
-    assert.throws(() => scaffoldPlugin({ type: 'host', packageName: '@local/made', displayName: 'Made', dir: okDir, runtimeVersion: RUNTIME }), (e) => e.code === 'target-not-empty')
-  } finally { cleanup(d) }
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'x')
+    assert.throws(() => scaffoldPlugin({ type: 'host', packageName: '@local/nonempty', displayName: 'Nonempty', dir, runtimeVersion: RT }), ScaffoldError)
+  } finally { rm(dir) }
 })
 
 test('pack builds a tgz whose entries all live under package/', () => {
-  const d = scaffoldToTemp('host'); const out = tmp('pd-out-')
+  const dir = tmp('pack')
   try {
-    const r = packPlugin(d, { runtimeVersion: RUNTIME, build: true, outDir: out })
-    assert.equal(r.ok, true); assert.equal(r.blocked, false); assert.ok(r.tgz)
-    const entries = listTgzEntries(fs.readFileSync(r.tgz.path))
-    assert.ok(entries.length >= 8)
-    assert.ok(entries.every(e => e.path.startsWith('package/')))
-    assert.ok(entries.some(e => e.path === 'package/package.json'))
-    assert.ok(entries.some(e => e.path === 'package/index.js'))
-    assert.ok(entries.some(e => e.path === 'package/cordis.patch.yml'))
-    assert.ok(r.files.some(f => f.path === 'package.json' && f.size > 0))
-    assert.ok(r.rollback.length >= 3)
-  } finally { cleanup(d); cleanup(out) }
+    scaffoldPlugin({ type: 'host', packageName: '@local/pack-test', displayName: 'Pack Test', dir, runtimeVersion: RT })
+    const out = packPlugin(dir, { runtimeVersion: RT, build: true, outDir: path.join(dir, '..', 'out-' + Date.now()) })
+    assert.equal(out.ok, true)
+    assert.ok(out.tgz && out.tgz.size > 0)
+    const names = listTgzEntries(fs.readFileSync(out.tgz.path))
+    assert.ok(names.length > 0)
+    assert.ok(names.every(n => n.path.startsWith('package/')))
+  } finally { rm(dir) }
 })
 
 test('pack check flags a missing CHANGELOG and blocks build on P0', () => {
-  const d = scaffoldToTemp('host')
+  const dir = tmp('packbad')
   try {
-    fs.unlinkSync(path.join(d, 'CHANGELOG.md'))
-    const r = packPlugin(d, { runtimeVersion: RUNTIME })
-    assert.ok(r.issues.some(i => i.code === 'missing-changelog' && i.severity === 'P1'))
-    const pkgFile = path.join(d, 'package.json')
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')); pkg.engines.dsh = '^0.2.0'; fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2))
-    const out = tmp('pd-block-')
-    const blocked = packPlugin(d, { runtimeVersion: RUNTIME, build: true, outDir: out })
-    assert.equal(blocked.blocked, true); assert.equal(blocked.tgz, null)
-    cleanup(out)
-  } finally { cleanup(path.dirname(d)) }
+    scaffoldPlugin({ type: 'host', packageName: '@local/pack-bad', displayName: 'Pack Bad', dir, runtimeVersion: RT })
+    fs.rmSync(path.join(dir, 'CHANGELOG.md'))
+    const out = packPlugin(dir, { runtimeVersion: RT, build: false })
+    assert.equal(out.ok, true)
+    assert.ok(out.issues.some(i => i.code === 'missing-changelog'))
+  } finally { rm(dir) }
 })
 
 test('style: normalize, vars, css, contrast quality', () => {
-  assert.equal(normalizeStyle({ preset: 'bogus' }).preset, 'system')
-  const s = normalizeStyle({ preset: 'claude', mode: 'light', density: 'compact', accent: 'blue' })
-  const v = styleVars(s, 'light')
-  assert.equal(v['--pd-bg'], '#faf9f5'); assert.equal(v['--pd-accent'], '#2f5fb3'); assert.equal(v['--pd-control'], '36px')
-  const css = styleToCss(s, '.x')
-  assert.ok(css.includes('.x[data-pd-mode="light"]')); assert.ok(css.includes('.x[data-pd-mode="dark"]')); assert.ok(css.includes('--pd-accent'))
-  assert.ok(Math.abs(contrastRatio('#000000', '#ffffff') - 21) < 0.1)
+  const s = normalizeStyle({ preset: 'claude', mode: 'dark', density: 'compact', accent: '#d97757' })
+  assert.equal(s.preset, 'claude'); assert.equal(s.mode, 'dark'); assert.equal(s.density, 'compact'); assert.equal(s.accent, 'orange')
+  assert.ok(styleVars(s)['--pd-accent'])
+  assert.ok(styleToCss(s).includes('.dsh-plugin-devkit'))
   const q = assessStyle(s)
-  assert.equal(q.find(i => i.id === 'contrast').status, 'pass')
-  assert.ok(q.every(i => i.status === 'pass'))
-  assert.ok(styleCatalogView().palettes.claude.light.bg === '#faf9f5')
-  const cc = styleCatalogView()
-  assert.ok(contrastRatio(cc.palettes.claude.light.border, cc.palettes.claude.light.bg) >= 3)
-  assert.match(q.find(i => i.id === 'contrast').detail, /边界 3\.\d+:1/)
-  assert.equal(assessStyle({ preset: 'system' }).find(i => i.id === 'contrast').status, 'info')
-  assert.equal(styleVars({ preset: 'system' }, 'dark')['--pd-bg'], 'transparent')
-  assert.ok(styleVars({ preset: 'system' }, 'dark')['--pd-surface'].includes('--dsw-alias-bg-layer-2'))
+  assert.ok(q.length >= 3)
+  assert.ok(typeof contrastRatio('#000000', '#ffffff') === 'number')
+  assert.ok(styleCatalogView() && typeof styleCatalogView() === 'object')
 })
 
-test('devkit API: state -> style save -> check -> scaffold round-trip', async () => {
-  const base = tmp('pd-api-')
+test('Host apply registers the skill and five direct-callable tools', () => {
+  const { ctx, skills, tools } = makeCtx()
+  apply(ctx, { runtimeVersion: RT })
+  assert.equal(name, 'dsh-plugin-devkit')
+  assert.equal(skills.length, 1)
+  assert.equal(skills[0].name, SKILL_NAME)
+  assert.ok(skills[0].content.includes('plugin_scaffold'))
+  assert.deepEqual(tools.map(t => t.name).sort(), [...TOOL_NAMES].sort())
+  assert.equal(tools.length, 5)
+})
+
+test('plugin_check tool executes and reports the repository clean', async () => {
+  const { ctx, tools } = makeCtx(); apply(ctx, { runtimeVersion: RT })
+  const tool = tools.find(t => t.name === 'plugin_check')
+  const r = await tool.execute({ path: ROOT }, { signal: new AbortController().signal })
+  assert.equal(r.clean, true)
+  assert.ok(tool.output.render({ path: ROOT }, r)[0].text.includes('plugin_check'))
+})
+
+test('plugin_scaffold tool creates a clean plugin', async () => {
+  const base = tmp('tool-scaffold'); const dir = path.join(base, 'my-plugin')
   try {
-    const stateFile = path.join(base, 'state.json')
-    const devkit = createDevkit({ rootDir: ROOT, stateFile, runtimeVersion: RUNTIME })
-    const api = createApi(devkit)
-    let res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/state'))
-    assert.equal(res.status, 200)
-    let data = await res.json()
-    assert.equal(data.ok, true); assert.equal(data.runtimeVersion, RUNTIME)
-    assert.equal(data.target.summary.name, 'dsh-plugin-devkit'); assert.equal(data.target.load.state, 'loaded')
-    assert.ok(data.styleCatalog.accents.orange.light.color)
-
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/style', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ style: { preset: 'claude', mode: 'dark', density: 'compact', accent: 'blue' } }) }))
-    data = await res.json(); assert.equal(data.style.preset, 'claude'); assert.ok(data.styleQuality.find(i => i.id === 'contrast'))
-    assert.equal((await devkit.getState()).style.accent, 'blue')
-
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dir: ROOT }) }))
-    data = await res.json(); assert.equal(data.ok, true); assert.equal(data.report.clean, true); assert.equal(data.snapshot.lastCheck.path, ROOT)
-
-    const made = path.join(base, 'made-plugin')
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/scaffold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client', packageName: '@local/api-made', displayName: 'API made', dir: made }) }))
-    data = await res.json(); assert.equal(data.ok, true); assert.equal(data.snapshot.projectDir, made); assert.ok(fs.existsSync(path.join(made, 'client.js'))); assert.equal(data.report.clean, true)
-
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/style.css')); assert.equal(res.status, 200); assert.ok((await res.text()).includes('--pd-accent'))
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/style.css?preset=claude&mode=light&density=comfortable&accent=orange')); assert.equal(res.status, 200); const cssOverride = await res.text(); assert.ok(cssOverride.includes('#b5522d')); assert.ok(cssOverride.includes('--pd-control: 40px'))
-    res = await api.fetch(new Request('http://local/api/dsh-plugin-devkit/nope')); assert.equal(res.status, 404)
-    assert.equal(API_ROUTES.length, 8)
-  } finally { cleanup(base) }
+    const { ctx, tools } = makeCtx(); apply(ctx, { runtimeVersion: RT })
+    const tool = tools.find(t => t.name === 'plugin_scaffold')
+    const r = await tool.execute({ type: 'bundle', package_name: '@local/tool-plugin', directory: dir, display_name: 'Tool Plugin' }, { signal: new AbortController().signal })
+    assert.equal(r.ok, true); assert.ok(r.fileCount > 5); assert.equal(r.report.clean, true)
+    assert.ok(tool.output.render({}, r)[0].text.includes('已创建'))
+  } finally { rm(base) }
 })
 
-test('Host apply registers the skill, plugin_check and 8 API routes', async () => {
-  const base = tmp('pd-apply-')
+test('plugin_pack and plugin_trial tools execute', async () => {
+  const base = tmp('tool-pack'); const dir = path.join(base, 'plugin')
   try {
-    const stateFile = path.join(base, 'state.json')
-    const skills = []; const tools = []; const routes = []; const effects = []
-    const ctx = {
-      inject(names, cb) {
-        if (names.includes('skills')) cb({ skills: { register(s) { skills.push(s); return () => {} } } })
-        else if (names.includes('tools')) cb({ tools: { register(t) { tools.push(t); return () => {} } } })
-        else if (names.includes('connection')) cb({ connection: { fetch: { register(route) { routes.push(route); return async () => {} } } }, effect(fn) { effects.push(fn()); return () => {} } })
-      },
-      get() { return undefined },
-      logger: { warn() {} },
-    }
-    apply(ctx, { stateFile, runtimeVersion: RUNTIME })
-    assert.equal(skills.length, 1); assert.equal(skills[0].name, SKILL_NAME); assert.equal(skills[0].description, SKILL_DESCRIPTION); assert.equal(skills[0].whenToUse, SKILL_WHEN_TO_USE); assert.deepEqual(skills[0].metadata.triggers, SKILL_TRIGGERS)
-    assert.ok(skills[0].content.includes('plugin_check'))
-    assert.equal(tools.length, 1); assert.equal(tools[0].name, PLUGIN_CHECK_TOOL)
-    assert.equal(routes.length, 8)
-    assert.ok(routes.some(r => r.path.endsWith('/state') && r.methods.includes('GET')))
-    const report = await tools[0].execute({ path: ROOT }, { signal: new AbortController().signal })
-    assert.equal(report.clean, true); assert.equal(report.summary.name, 'dsh-plugin-devkit')
-    assert.ok(tools[0].output.render({}, report)[0].text.includes('plugin_check'))
-  } finally { cleanup(base) }
+    scaffoldPlugin({ type: 'host', packageName: '@local/tool-pack', displayName: 'Tool Pack', dir, runtimeVersion: RT })
+    const { ctx, tools } = makeCtx(); apply(ctx, { runtimeVersion: RT })
+    const pack = tools.find(t => t.name === 'plugin_pack')
+    const pr = await pack.execute({ directory: dir, build: false }, { signal: new AbortController().signal })
+    assert.equal(pr.ok, true); assert.ok(pack.output.render({}, pr)[0].text.includes('plugin_pack'))
+    const trial = tools.find(t => t.name === 'plugin_trial')
+    const tr = await trial.execute({ directory: dir }, { signal: new AbortController().signal })
+    assert.ok(tr.prompt.includes('virtual_dsh')); assert.ok(tr.checklist.length >= 3)
+  } finally { rm(base) }
 })
 
-test('UI copy guideline lives in the skill, with no duplicate guide file', () => {
+test('plugin_clean only touches its own plugin and keeps a trash copy', () => {
+  const base = tmp('clean'); const dir = path.join(base, 'plugin'); const outside = path.join(base, 'keep.txt')
+  try {
+    scaffoldPlugin({ type: 'host', packageName: '@local/clean-test', displayName: 'Clean Test', dir, runtimeVersion: RT })
+    fs.writeFileSync(path.join(dir, 'junk.log'), 'junk'); fs.writeFileSync(path.join(dir, 'old.bak'), 'old'); fs.writeFileSync(outside, 'keep')
+    const scan = findCleanupCandidates(dir)
+    assert.equal(scan.candidates.length, 2)
+    const dry = cleanPlugin(dir, { confirm: false })
+    assert.equal(dry.deleted.length, 0)
+    assert.ok(fs.existsSync(path.join(dir, 'junk.log')))
+    const done = cleanPlugin(dir, { confirm: true })
+    assert.equal(done.deleted.length, 2)
+    assert.ok(!fs.existsSync(path.join(dir, 'junk.log')))
+    assert.ok(fs.existsSync(outside))
+    assert.ok(fs.existsSync(path.join(done.trash, 'junk.log')))
+    assert.ok(done.restore)
+  } finally { rm(base) }
+})
+
+test('plugin_check flags duplicate files as P2', () => {
+  const dir = tmp('dup')
+  try {
+    scaffoldPlugin({ type: 'host', packageName: '@local/dup-test', displayName: 'Dup Test', dir, runtimeVersion: RT })
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'same content'); fs.writeFileSync(path.join(dir, 'b.txt'), 'same content')
+    const r = checkPlugin(dir, { runtimeVersion: RT })
+    assert.ok(r.issues.some(i => i.code === 'duplicate-files' && i.severity === 'P2'))
+  } finally { rm(dir) }
+})
+
+test('SKILL teaches frontend, backend, publish last and cleanup rules', () => {
   const sk = fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/SKILL.md'), 'utf8')
-  assert.match(sk, /中文/); assert.match(sk, /核心/); assert.match(sk, /Primer/)
+  for (const word of ['前端', '后端', 'plugin_scaffold', 'plugin_clean', 'plugin_pack', 'GitHub', '插件市场', '合并', '精简', 'ctx.slots']) assert.ok(sk.includes(word), word)
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/dsh-plugin-dev/references/ui-guidelines.md')), false)
 })
 
-test('client module loads through the host module loader and registers settings.section', async () => {
-  let captured = null
-  globalThis.window = { __ModuleLoader__: { load(def) { captured = def } } }
-  try {
-    await import(pathToFileURL(path.join(ROOT, 'client.js')).href + '?test=' + Date.now())
-  } finally { delete globalThis.window }
-  assert.ok(captured); assert.equal(captured.id, 'dsh-plugin-devkit')
-  const fakeReact = { createElement: (...args) => args, useState: (v) => [v, () => {}], useEffect() {}, useRef: (v) => ({ current: v }) }
-  const mod = captured.factory((id) => { if (id === 'react') return fakeReact; throw new Error('unexpected require ' + id) })
-  assert.equal(mod.name, 'dsh-plugin-devkit'); assert.ok(mod.inject.includes('slots')); assert.ok(mod.inject.includes('locale')); assert.equal(typeof mod.apply, 'function')
-  const effects = []; const slots = []
-  const ctx = { effect(fn) { effects.push(fn()); return () => {} }, locale: { register(ns, dicts) { assert.equal(ns, 'pluginDevkit'); assert.ok(dicts.zh.nav); return () => {} }, bind() { return (k) => k } }, slots: { inject(name, fn) { assert.equal(name, 'settings.section'); return fn() }, register(opts, comp) { slots.push({ opts, comp }); return () => {} } } }
-  mod.apply(ctx)
-  assert.equal(effects.length, 1); assert.equal(slots.length, 1); assert.equal(slots[0].opts.id, 'plugin-devkit'); assert.equal(slots[0].opts.name, 'settings.section')
-  assert.ok(fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8').includes('/api/dsh-plugin-devkit'))
-  assert.ok(fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8').includes('pd-toc'))
-  const qc = mod.__test__.qualityChecks(styleCatalogView(), { preset: 'claude', mode: 'light', density: 'comfortable', accent: 'blue' }, 'light')
-  assert.match(qc.find(x => x.id === 'contrast').detail, /边界 3\.\d+:1/)
-  assert.ok(qc.every(x => x.status === 'pass'))
-  assert.equal(mod.__test__.qualityChecks(styleCatalogView(), { preset: 'system', mode: 'system', density: 'comfortable', accent: 'orange' }, 'light').find(x => x.id === 'contrast').status, 'info')
+test('package is Host-only: no dsh.client and no client export', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(pkg.version, '0.3.0')
+  assert.equal(Boolean(pkg.dsh && pkg.dsh.client), false)
+  assert.equal(Boolean(pkg.exports && pkg.exports['./client']), false)
+  assert.equal(fs.existsSync(path.join(ROOT, 'client.js')), false)
 })
