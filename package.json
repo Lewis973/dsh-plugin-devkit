@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-devkit",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "description": "DSH 插件开发助手（dsh-plugin-devkit）：插件开发 skill、只读 plugin_check、脚手架、界面风格工作台、虚拟 DSH 试装与打包检查。",

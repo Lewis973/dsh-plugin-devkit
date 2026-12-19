@@ -8,8 +8,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDevkit } from './lib/devkit.mjs'
-import { createApi } from './lib/api.mjs'
+import { createDevkit, createApi } from './lib/devkit.mjs'
 import { checkPlugin, renderCheckReport } from './lib/check.mjs'
 
 export const name = 'dsh-plugin-devkit'

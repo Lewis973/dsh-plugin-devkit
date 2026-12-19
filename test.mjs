@@ -9,8 +9,7 @@ import { checkPlugin, satisfiesRange, parseSemver, compareSemver, extractPatchRo
 import { normalizeStyle, styleToCss, styleVars, assessStyle, contrastRatio, styleCatalogView } from './lib/style.mjs'
 import { scaffoldPlugin, SCAFFOLD_TYPES, ScaffoldError, slugOf } from './lib/scaffold.mjs'
 import { packPlugin, listTgzEntries } from './lib/pack.mjs'
-import { createDevkit } from './lib/devkit.mjs'
-import { createApi, API_ROUTES } from './lib/api.mjs'
+import { createDevkit, createApi, API_ROUTES } from './lib/devkit.mjs'
 import { apply, name, SKILL_NAME, SKILL_DESCRIPTION, SKILL_WHEN_TO_USE, SKILL_TRIGGERS, PLUGIN_CHECK_TOOL } from './index.js'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
@@ -47,7 +46,7 @@ test('the devkit repository is clean under plugin_check', () => {
   assert.equal(report.clean, true, JSON.stringify(report.issues.slice(0, 10)))
   assert.equal(report.counts.P0, 0)
   assert.equal(report.summary.name, 'dsh-plugin-devkit')
-  assert.equal(report.summary.version, '0.2.3')
+  assert.equal(report.summary.version, '0.2.4')
   assert.equal(report.summary.kind, 'Host + Client')
   assert.equal(report.summary.compatible, true)
   assert.ok(report.summary.client)
@@ -257,10 +256,10 @@ test('Host apply registers the skill, plugin_check and 8 API routes', async () =
   } finally { cleanup(base) }
 })
 
-test('UI copy guideline is shipped in the skill', () => {
-  const guide = fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/references/ui-guidelines.md'), 'utf8')
-  assert.match(guide, /中文/); assert.match(guide, /核心/); assert.match(guide, /Primer/)
-  assert.ok(fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/SKILL.md'), 'utf8').includes('ui-guidelines.md'))
+test('UI copy guideline lives in the skill, with no duplicate guide file', () => {
+  const sk = fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/SKILL.md'), 'utf8')
+  assert.match(sk, /中文/); assert.match(sk, /核心/); assert.match(sk, /Primer/)
+  assert.equal(fs.existsSync(path.join(ROOT, 'skills/dsh-plugin-dev/references/ui-guidelines.md')), false)
 })
 
 test('client module loads through the host module loader and registers settings.section', async () => {

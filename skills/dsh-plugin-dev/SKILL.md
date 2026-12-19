@@ -18,7 +18,6 @@
 - 找安装版本的源码与文档 → `references/locate-docs.md`
 - @deepseek-ai 包清单 → `references/packages.md`
 - 扩展点怎么选 → `references/practices.md`
-- 设置页/界面文案与精简 → `references/ui-guidelines.md`
 
 ## 工作流
 

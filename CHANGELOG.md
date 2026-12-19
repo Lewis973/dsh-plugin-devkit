@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- 合并同类：lib/files.mjs → lib/check.mjs，lib/api.mjs → lib/devkit.mjs，ui-guidelines.md → SKILL.md；模块与重复说明更少。
+
 ## 0.2.3
 
 - 设置页中文可懂、核心优先：默认只有当前插件/检查结果/重新检查，其余入口折叠；删冗长说明、补清晰排版。
