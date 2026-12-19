@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Plugin Devkit",
+    "description": "DSH plugin-authoring workbench: read-only plugin_check with P0/P1/P2 and file paths, four scaffolds, interface style presets and quality self-check, virtual DSH trial guide, and pack/release checklists. Bundles the dsh-plugin-dev skill."
+  }
+}

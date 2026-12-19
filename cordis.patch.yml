@@ -1,0 +1,4 @@
+# dsh-plugin-devkit bundle layer.
+- insert:
+    - id: dsh-plugin-devkit
+      name: dsh-plugin-devkit

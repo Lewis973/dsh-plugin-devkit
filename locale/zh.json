@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "插件开发助手",
+    "description": "DSH 插件开发工作台：只读 plugin_check（P0/P1/P2 与文件路径）、四种脚手架、界面风格预设与质量自检、虚拟 DSH 试装指引、打包与发布清单。内置 dsh-plugin-dev skill。"
+  }
+}
