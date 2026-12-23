@@ -237,7 +237,7 @@ test('plugin_check flags UI anti-patterns for client plugins', () => {
 
 test('package is Host-only: no dsh.client and no client export', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.version, '0.3.2')
+  assert.equal(pkg.version, '0.3.3')
   assert.equal(Boolean(pkg.dsh && pkg.dsh.client), false)
   assert.equal(Boolean(pkg.exports && pkg.exports['./client']), false)
   assert.equal(fs.existsSync(path.join(ROOT, 'client.js')), false)

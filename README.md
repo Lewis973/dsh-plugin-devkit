@@ -1,16 +1,11 @@
 # dsh-plugin-devkit — DSH 插件开发助手（Host-only）
 
-v0.3.2 · 不装设置页。任何会话可以直接加载这个 skill、调用 5 个工具。
+v0.3.3 · 不装设置页。任何会话可以直接加载这个 skill、调用 5 个工具。
 
 ## 能做什么
 
-- **教**：`dsh-plugin-dev` skill 教其他会话从设计、前端、后端、验证到发布怎么做 DSH 插件；也说明何时读 dsh-doc 的哪份 reference。
-- **UI 规范**：`skills/dsh-plugin-dev/references/ui-design.md` 约束 DSH 插件的设置页与使用页（如自学出题）修改、调优；`plugin_check` 对 client 插件给出 `ui-*` 静态提示。
-- **检查**：`plugin_check` 只读体检，返回 P0/P1/P2、文件路径、修复建议、重复文件提示。
-- **新建**：`plugin_scaffold` 生成仅宿主 / 带界面 / 完整 / 配置模板，不覆盖已有文件。
-- **打包**：`plugin_pack` 检查 manifest/README/CHANGELOG/文件清单，可生成 tgz + 回退步骤。
-- **试装**：`plugin_trial` 生成虚拟 DSH 试装 prompt + 验收 checklist。
-- **清理**：`plugin_clean` 只清自己插件的垃圾与重复提示；默认 dry-run，confirm 后才移入 trash，可回退。
+- `dsh-plugin-dev` skill：教其他会话设计、开发、验证和发布 DSH 插件（前端、后端、UI 设计规范）；完整说明见 [`skills/dsh-plugin-dev/SKILL.md`](skills/dsh-plugin-dev/SKILL.md)。
+- 5 个工具：`plugin_check` / `plugin_scaffold` / `plugin_pack` / `plugin_trial` / `plugin_clean`（逐项说明见 SKILL.md）。
 
 ## 安装
 

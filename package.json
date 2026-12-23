@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-devkit",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "description": "DSH 插件开发助手（Host-only）：dsh-plugin-dev 教学 skill 与 plugin_check / plugin_scaffold / plugin_pack / plugin_trial / plugin_clean 工具；无设置页。",
@@ -26,8 +26,7 @@
     "locale",
     "icon.svg",
     "README.md",
-    "CHANGELOG.md",
-    "test.mjs"
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {

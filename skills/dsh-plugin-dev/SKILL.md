@@ -17,7 +17,7 @@
   - 只留核心：默认显示当前插件 → 检查结果 → 主操作；新建/风格/试装/打包等次要入口折叠，点击再展开。
   - 排版：一行 ≤65 字，留白 4/8，一个区域一个主按钮，不全屏卡片，不渐变文字，不用小标签眉题；明暗都看；质量自检看对比度、焦点、点击区、窄屏、空/错态、减少动效。
   - 灵感可来自任何优质开源设计（anthropics/skills、emilkowalski/skills、pbakaus/impeccable、Nutlope/hallmark 等），吸收原则、注明来源，不照抄。
-- **改 UI 前先读 [`references/ui-design.md`](references/ui-design.md)**：设置页、插件使用页（如自学出题）及任何 client 界面的修改/调优都照它执行。硬规则：宿主 `--dsw-alias-*` token、slot 内 React（不要 iframe / 不 import 宿主 Client 包）、`:focus-visible`、`aria-label` / `aria-live`、`prefers-reduced-motion`、375/1280 与明暗都看；设置页有保存/失败/草稿态，使用页有进度/空/错误/恢复。`plugin_check` 对 client 插件会报 `ui-*` 静态提示，逐条确认。
+- **改 UI 前先读 [`references/ui-design.md`](references/ui-design.md)**：设置页、插件使用页及任何 client 界面的修改/调优都照它执行；`plugin_check` 的 `ui-*` 提示逐条确认。
 - **后端（用户看不见）**：读 `plugin-development.md`、`host-plugin.md`、`tool-design.md`、`configuration.md`、`verification.md`。用 Host 工具/Config/Service 的官方 API（`cordis_inspect` 当可用）；注册绑在 `ctx.effect`，可选服务用 `ctx.inject`，不要顶层 await。
 - **类型选择**：Host-only / Client UI / 完整 bundle / 配置型 bundle；先 `plugin_scaffold` 建脚手架，再 `plugin_check` → `node --test` → virtual_dsh (`plugin_trial`) → `plugin_pack`。
 

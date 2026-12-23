@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- 清理旧验证截图；README 工具列表改指向 SKILL，SKILL 的 UI 摘要只留 references 链接。
+- check/scaffold 共用 NAME_RE 单一来源；package files 去掉 test.mjs。
+
 ## 0.3.2
 
 - 新增 `skills/dsh-plugin-dev/references/ui-design.md`：DSH 设置页 / 插件使用页（含自学出题场景）UI 规范，整合 DSH 官方、Vercel web-design-guidelines、Anthropic frontend-design、ui-ux-pro-max 与设计工坊规则。
