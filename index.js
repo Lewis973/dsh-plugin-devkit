@@ -14,9 +14,9 @@ import { scaffoldPlugin } from './lib/scaffold.mjs'
 export const name = 'dsh-plugin-devkit'
 
 export const SKILL_NAME = 'dsh-plugin-dev'
-export const SKILL_DESCRIPTION = 'DSH 插件开发全流程教学：前端 + 后端、dsh-doc 参考速查、plugin_check / plugin_scaffold / plugin_pack / plugin_clean / plugin_trial、验证与 GitHub+市场发布最后一步。'
-export const SKILL_WHEN_TO_USE = '写、改、审查、安装、调试、打包、清理或发布 DSH 插件/bundle 时使用；讲插件前后端怎么做、manifest、dsh.bundle.patch、dsh.client、slots、plugin_check、插件脚手架、虚拟 DSH 验证都走这里。触发词：DSH 插件开发、plugin_check、plugin_scaffold、plugin_pack、plugin_clean、插件脚手架、dsh.bundle.patch、dsh.client、虚拟 DSH、plugin manifest。'
-export const SKILL_TRIGGERS = ['dsh 插件', 'dsh插件', '插件开发', 'plugin development', 'plugin_check', 'plugin_scaffold', 'plugin_pack', 'plugin_clean', 'plugin_trial', '插件检查', '插件脚手架', '插件模板', 'dsh.bundle.patch', 'dsh.client', 'plugin manifest', '虚拟 dsh', 'virtual dsh', '插件打包', '插件发布', 'host plugin', 'ui plugin']
+export const SKILL_DESCRIPTION = 'DSH 插件开发全流程教学：前端 + 后端、UI 设计规范（设置页/使用页）、dsh-doc 参考速查、plugin_check / plugin_scaffold / plugin_pack / plugin_clean / plugin_trial、验证与 GitHub+市场发布最后一步。'
+export const SKILL_WHEN_TO_USE = '写、改、审查、安装、调试、打包、清理或发布 DSH 插件/bundle 时使用；改插件 UI（设置页、插件使用页、设计规范）也走这里。讲插件前后端怎么做、manifest、dsh.bundle.patch、dsh.client、slots、plugin_check、插件脚手架、虚拟 DSH 验证。触发词：DSH 插件开发、plugin_check、plugin_scaffold、plugin_pack、plugin_clean、插件脚手架、dsh.bundle.patch、dsh.client、虚拟 DSH、plugin manifest、设置页、使用页、界面设计、UI 规范。'
+export const SKILL_TRIGGERS = ['dsh 插件', 'dsh插件', '插件开发', 'plugin development', 'plugin_check', 'plugin_scaffold', 'plugin_pack', 'plugin_clean', 'plugin_trial', '插件检查', '插件脚手架', '插件模板', 'dsh.bundle.patch', 'dsh.client', 'plugin manifest', '虚拟 dsh', 'virtual dsh', '插件打包', '插件发布', 'host plugin', 'ui plugin', 'UI 设计', 'ui设计', '界面设计', '设计规范', '设置页', '使用页', '插件界面', 'focus-visible', 'prefers-reduced-motion']
 
 export const PLUGIN_CHECK_TOOL = 'plugin_check'
 export const PLUGIN_SCAFFOLD_TOOL = 'plugin_scaffold'
@@ -80,7 +80,7 @@ function registerSkill(ctx) {
 function checkTool(ctx, config) {
   return {
     name: PLUGIN_CHECK_TOOL,
-    description: 'Read-only DSH plugin check for one directory: manifest, bundle patch, exports, engines.dsh, dsh.client, locale, icon, README, tests, plus duplicate-file hints. Returns P0/P1/P2 with file paths and fixes; never edits files. Omit path to check the current session working directory.',
+    description: 'Read-only DSH plugin check for one directory: manifest, bundle patch, exports, engines.dsh, dsh.client, locale, icon, README, tests, duplicate-file hints, and low-false-positive UI hints for client plugins (transition: all, reduced-motion, focus, iframe, importing host UI primitives). Returns P0/P1/P2 with file paths and fixes; never edits files. Omit path to check the current session working directory.',
     parameters: { type: 'object', properties: { path: { type: 'string', description: 'Plugin directory (absolute, or relative to the session working directory). Omit for the current session working directory.' } }, additionalProperties: false },
     output: { schema: { type: 'object', description: 'plugin_check report: ok, clean, counts, issues (severity/code/path/message/fix), passed, summary.' }, render: (_args, value) => [{ type: 'text', text: renderCheckReport(value) }] },
     async execute(args, exec) {
@@ -149,8 +149,8 @@ function trialTool(ctx, config) {
       const dir = await resolveDir(ctx, exec, a.directory)
       const report = checkPlugin(dir, { runtimeVersion: detectRuntimeVersion(ctx, config) || '' })
       const name = report.summary?.title || report.summary?.name || 'target'
-      const prompt = ['请用虚拟 DSH 验证这个 DSH 插件（不要改用户 profile）：', '1. virtual_dsh action=start，package 用 ' + JSON.stringify(dir) + '。', '2. virtual_dsh logs 确认 problems 为空、无 slot crash。', '3. 如果插件有 UI，找到它注册的 slot / 面板；Host-only 插件跳过此步。', '4. 调它注册的工具或 skill，确认返回符合预期。', '5. 截图并记录结果。', '6. virtual_dsh action=stop。'].join('\n')
-      return { ok: true, dir, prompt, checklist: ['加载 problems 为空', '日志无 slot crash', '有 UI 时对应入口可打开', '工具或 skill 按预期工作', '已保存验证记录', '已 stop 虚拟 DSH'], counts: report.counts }
+      const prompt = ['请用虚拟 DSH 验证这个 DSH 插件（不要改用户 profile）：', '1. virtual_dsh action=start，package 用 ' + JSON.stringify(dir) + '。', '2. virtual_dsh logs 确认 problems 为空、无 slot crash。', '3. 如果插件有 UI，按 dsh-plugin-dev 的 references/ui-design.md 找到它注册的 slot / 面板，并检查 375/1280、明暗、键盘焦点、空/载/错态；Host-only 插件跳过此步。', '4. 调它注册的工具或 skill，确认返回符合预期。', '5. 截图并记录结果。', '6. virtual_dsh action=stop。'].join('\n')
+      return { ok: true, dir, prompt, checklist: ['加载 problems 为空', '日志无 slot crash', '有 UI 时对应入口可打开', 'UI 通过 references/ui-design.md 的交付前检查', '工具或 skill 按预期工作', '已保存验证记录', '已 stop 虚拟 DSH'], counts: report.counts }
     },
   }
 }

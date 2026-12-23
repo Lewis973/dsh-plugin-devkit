@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- 新增 `skills/dsh-plugin-dev/references/ui-design.md`：DSH 设置页 / 插件使用页（含自学出题场景）UI 规范，整合 DSH 官方、Vercel web-design-guidelines、Anthropic frontend-design、ui-ux-pro-max 与设计工坊规则。
+- SKILL 与触发词加入 UI 规范入口；plugin_trial 提示改 UI 时按规范验收。
+- plugin_check 为 client 插件新增低误报 `ui-*` 提示（transition: all、缺 reduced-motion、焦点、iframe、直接 import 宿主 UI 包）。
+- 补测试；版本 0.3.2。
 ## 0.3.1
 
 - plugin_check 新增未引用文件 P2 提示；plugin_clean 文本列出垃圾/重复/未引用与可回退 trash；补测试。

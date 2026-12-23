@@ -211,12 +211,33 @@ test('plugin_check flags duplicate files as P2', () => {
 test('SKILL teaches frontend, backend, publish last and cleanup rules', () => {
   const sk = fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/SKILL.md'), 'utf8')
   for (const word of ['前端', '后端', 'plugin_scaffold', 'plugin_clean', 'plugin_pack', 'GitHub', '插件市场', '合并', '精简', 'ctx.slots']) assert.ok(sk.includes(word), word)
+  const ui = fs.readFileSync(path.join(ROOT, 'skills/dsh-plugin-dev/references/ui-design.md'), 'utf8')
+  for (const word of ['设置页', '使用页', 'prefers-reduced-motion', '来源']) assert.ok(ui.includes(word), word)
+  assert.ok(sk.includes('references/ui-design.md'))
   assert.equal(fs.existsSync(path.join(ROOT, 'skills/dsh-plugin-dev/references/ui-guidelines.md')), false)
+})
+
+test('plugin_check flags UI anti-patterns for client plugins', () => {
+  const dir = tmp('ui')
+  try {
+    scaffoldPlugin({ type: 'client', packageName: '@local/ui-test', displayName: 'UI Test', dir, runtimeVersion: RT })
+    const f = path.join(dir, 'client.js')
+    let text = fs.readFileSync(f, 'utf8')
+    text = text.replaceAll(':focus-visible', ':notfocus').replaceAll('prefers-reduced-motion', 'no-preference')
+    text += "\nconst bad = 'transition: all; outline: none; <iframe>';\nimport x from '@deepseek-ai/dsh-client-ui-primitives'\n"
+    fs.writeFileSync(f, text)
+    const r = checkPlugin(dir, { runtimeVersion: RT })
+    const codes = new Set(r.issues.map(i => i.code))
+    for (const c of ['ui-transition-all', 'ui-reduced-motion', 'ui-focus-visible', 'ui-iframe', 'ui-primitives-import']) assert.ok(codes.has(c), c + ': ' + JSON.stringify(r.issues))
+    assert.equal(r.issues.find(i => i.code === 'ui-primitives-import').severity, 'P1')
+    assert.equal(r.issues.find(i => i.code === 'ui-transition-all').severity, 'P2')
+    assert.equal(r.counts.P0, 0)
+  } finally { rm(dir) }
 })
 
 test('package is Host-only: no dsh.client and no client export', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.version, '0.3.1')
+  assert.equal(pkg.version, '0.3.2')
   assert.equal(Boolean(pkg.dsh && pkg.dsh.client), false)
   assert.equal(Boolean(pkg.exports && pkg.exports['./client']), false)
   assert.equal(fs.existsSync(path.join(ROOT, 'client.js')), false)
